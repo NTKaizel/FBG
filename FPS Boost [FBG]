@@ -1,0 +1,215 @@
+--[[
+ULTIMATE FPS OPTIMIZER - FINAL FORM
+AI Adaptive | Fruit Battlegrounds
+CLIENT SIDE ONLY
+]]
+
+-- SERVICES
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+
+-- DEVICE DETECT
+local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
+
+-- =====================
+-- STATE
+-- =====================
+local State = {
+	Preset = "AUTO",
+	Effects = true,
+	Animations = true,
+	TargetFPS = isMobile and 40 or 60,
+	History = {}
+}
+
+-- =====================
+-- FPS COUNTER
+-- =====================
+local fps, frames, last = 0, 0, tick()
+
+RunService.RenderStepped:Connect(function()
+	frames += 1
+	if tick() - last >= 1 then
+		fps = frames
+		table.insert(State.History, fps)
+		if #State.History > 20 then
+			table.remove(State.History, 1)
+		end
+		frames = 0
+		last = tick()
+	end
+end)
+
+-- =====================
+-- CORE OPTIMIZATION
+-- =====================
+local function optimizeLighting(on)
+	Lighting.GlobalShadows = not on
+	Lighting.Brightness = on and 1 or 2
+	Lighting.FogEnd = 1e9
+	Lighting.EnvironmentDiffuseScale = on and 0 or 1
+	Lighting.EnvironmentSpecularScale = on and 0 or 1
+
+	for _,v in pairs(Lighting:GetChildren()) do
+		if v:IsA("BloomEffect")
+		or v:IsA("BlurEffect")
+		or v:IsA("SunRaysEffect")
+		or v:IsA("DepthOfFieldEffect") then
+			v.Enabled = not on
+		end
+	end
+end
+
+local function optimizeObject(o)
+	if o:IsA("ParticleEmitter")
+	or o:IsA("Trail")
+	or o:IsA("Smoke")
+	or o:IsA("Fire") then
+		o.Enabled = false
+	elseif o:IsA("Explosion") then
+		o:Destroy()
+	elseif o:IsA("BasePart") then
+		o.Material = Enum.Material.Plastic
+		o.Reflectance = 0
+	end
+end
+
+local function removeEffects()
+	for _,o in pairs(workspace:GetDescendants()) do
+		optimizeObject(o)
+	end
+end
+
+workspace.DescendantAdded:Connect(function(o)
+	if State.Effects then
+		task.wait()
+		optimizeObject(o)
+	end
+end)
+
+local function removeAnimations(char)
+	for _,v in pairs(char:GetDescendants()) do
+		if v:IsA("Animation") then
+			v:Destroy()
+		end
+	end
+end
+
+player.CharacterAdded:Connect(function(c)
+	if State.Animations then
+		removeAnimations(c)
+	end
+end)
+
+-- =====================
+-- PRESETS
+-- =====================
+local function presetLOW()
+	State.Preset = "LOW"
+	State.Effects = true
+	State.Animations = true
+	optimizeLighting(true)
+	removeEffects()
+	if player.Character then removeAnimations(player.Character) end
+	settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+end
+
+local function presetMED()
+	State.Preset = "MED"
+	State.Effects = true
+	State.Animations = false
+	optimizeLighting(true)
+	removeEffects()
+	settings().Rendering.QualityLevel = Enum.QualityLevel.Level03
+end
+
+local function presetHIGH()
+	State.Preset = "HIGH"
+	State.Effects = false
+	State.Animations = false
+	optimizeLighting(false)
+	settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+end
+
+-- =====================
+-- AI DECISION ENGINE
+-- =====================
+local function avgFPS()
+	local sum = 0
+	for _,v in pairs(State.History) do sum += v end
+	return (#State.History > 0) and (sum / #State.History) or fps
+end
+
+task.spawn(function()
+	while task.wait(3) do
+		local avg = avgFPS()
+
+		if avg < State.TargetFPS - 10 then
+			presetLOW()
+		elseif avg < State.TargetFPS - 3 then
+			presetMED()
+		else
+			if not isMobile then
+				presetHIGH()
+			end
+		end
+	end
+end)
+
+-- =====================
+-- AUTO MODE (PVP / IDLE)
+-- =====================
+task.spawn(function()
+	while task.wait(5) do
+		local moving = false
+		if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+			moving = player.Character.HumanoidRootPart.Velocity.Magnitude > 5
+		end
+
+		if moving then
+			State.TargetFPS = isMobile and 40 or 60
+		else
+			State.TargetFPS = isMobile and 30 or 50
+		end
+	end
+end)
+
+-- =====================
+-- MINI MONITOR UI
+-- =====================
+local gui = Instance.new("ScreenGui", player.PlayerGui)
+gui.ResetOnSpawn = false
+
+local panel = Instance.new("Frame", gui)
+panel.Size = UDim2.fromScale(0.22,0.07)
+panel.Position = UDim2.fromScale(0.01,0.01)
+panel.BackgroundColor3 = Color3.fromRGB(15,15,25)
+panel.Active = true
+panel.Draggable = true
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0,14)
+
+local text = Instance.new("TextLabel", panel)
+text.Size = UDim2.new(1,0,1,0)
+text.BackgroundTransparency = 1
+text.Font = Enum.Font.GothamBold
+text.TextScaled = true
+text.TextColor3 = Color3.fromRGB(0,255,150)
+
+RunService.RenderStepped:Connect(function()
+	text.Text = "FPS "..fps.." | "..State.Preset
+end)
+
+-- =====================
+-- START
+-- =====================
+if isMobile then
+	presetLOW()
+else
+	presetMED()
+end
+
+print("👑 ULTIMATE FPS OPTIMIZER ACTIVE")
